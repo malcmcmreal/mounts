@@ -347,7 +347,8 @@ def link_samples(state):
     # (ALSO_IN below), are used: other packages reuse short names for other samples.
     # The archive package is preferred when a sample is in both.
     # A plain-number name (429) only links when the sheet and the EarthBank place agree on the
-    # country, since short numbers are reused across collections (Alaska 429 ≠ Australian 429).
+    # country, or when the sample record's own coordinates match EarthBank's (within 0.01°),
+    # since short numbers are reused across collections (Alaska 429 ≠ Australian 429).
     # Uses the weekly list of public samples.
     def tokens(n):
         return tuple((x.lstrip("0") or "0") if x.isdigit() else x for x in re.findall(r"[a-z]+|\d+", n.lower()))
@@ -381,8 +382,12 @@ def link_samples(state):
                 mine_c = {c.strip().lower() for c in country(records[slug]["region"], [], None, None).split(",") if c.strip()}
                 last = place.split(",")[-1].strip()
                 eb_c = {c.strip().lower() for c in country(last, [place], None, None).split(",") if c.strip()}
-                if not (mine_c & eb_c):
-                    continue
+                rl, ro = records[slug]["lat"], records[slug]["lon"]
+                same_spot = (isinstance(rl, (int, float)) and isinstance(ro, (int, float)) and len(row) > 5
+                             and isinstance(row[4], (int, float)) and isinstance(row[5], (int, float))
+                             and abs(rl - row[4]) <= 0.01 and abs(ro - row[5]) <= 0.01)
+                if not (mine_c & eb_c) and not same_spot:
+                    continue    # unless the sample record's own coordinates match EarthBank's
             lat, lon = (row[4], row[5]) if len(row) > 5 else (None, None)
             rec = {k: v for k, v in {"id": row[0], "name": short, "place": place, "lat": lat, "lon": lon}.items() if v not in (None, "")}
             found.setdefault(slug, []).append((row[2] in archive, how == "exact", rec))
