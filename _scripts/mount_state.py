@@ -346,6 +346,8 @@ def link_samples(state):
     # separate archive data package, or in the packages checked to hold the same samples
     # (ALSO_IN below), are used: other packages reuse short names for other samples.
     # The archive package is preferred when a sample is in both.
+    # A plain-number name (429) only links when the sheet and the EarthBank place agree on the
+    # country, since short numbers are reused across collections (Alaska 429 ≠ Australian 429).
     # Uses the weekly list of public samples.
     def tokens(n):
         return tuple((x.lstrip("0") or "0") if x.isdigit() else x for x in re.findall(r"[a-z]+|\d+", n.lower()))
@@ -374,6 +376,13 @@ def link_samples(state):
             if not slug:
                 continue
             place = places[row[3]] if len(row) > 3 and isinstance(row[3], int) and 0 <= row[3] < len(places) else ""
+            if re.fullmatch(r"\d+", records[slug]["id"]):
+                # a plain number only links when the sheet and EarthBank agree on the country (or area)
+                mine_c = {c.strip().lower() for c in country(records[slug]["region"], [], None, None).split(",") if c.strip()}
+                last = place.split(",")[-1].strip()
+                eb_c = {c.strip().lower() for c in country(last, [place], None, None).split(",") if c.strip()}
+                if not (mine_c & eb_c):
+                    continue
             lat, lon = (row[4], row[5]) if len(row) > 5 else (None, None)
             rec = {k: v for k, v in {"id": row[0], "name": short, "place": place, "lat": lat, "lon": lon}.items() if v not in (None, "")}
             found.setdefault(slug, []).append((row[2] in archive, how == "exact", rec))
