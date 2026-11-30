@@ -333,7 +333,7 @@ def link_samples(state):
                          "pids": [text(p) for p in (d.get("associated_pids") or []) if text(p)], "igsn": text(d.get("igsn")),
                          "geo": " · ".join(x for x in (text(d.get("rock_type")), text(d.get("strat_age"))) if x),
                          "region": text(d.get("region")), "lat": d.get("lat"), "lon": d.get("lon"),
-                         "project": text(d.get("project")),
+                         "project": text(d.get("project")), "notes": text(d.get("notes")),
                          # checked by hand: earthbank: "none" = not linked; earthbank_location: false = linked,
                          # but EarthBank's coordinates are wrong and not used
                          "eb_none": text(d.get("earthbank")).lower() == "none", "eb_noloc": d.get("earthbank_location") is False}
@@ -462,7 +462,7 @@ def link_samples(state):
     with open(os.path.join(ROOT, "assets", "trays.json"), "w", encoding="utf-8") as f:
         json.dump({"rows": TRAY_ROWS, "trays": trays}, f, ensure_ascii=False, separators=(",", ":"))
     # Search list for the Mineral Split Database, drawer pages, map and pull list. Each row:
-    # [page, sample ID, vials, collected by, PIDs, mounts, rock type · age, country, lat, lon, project, region]
+    # [page, sample ID, vials, collected by, PIDs, mounts, rock type · age, country, lat, lon, project, region, notes]
     # with vials as [catalogue, mineral, split, amount, position in the drawer (e.g. L14)].
     def vrow(v):
         c = cnorm(text(v.get("catalogue")))
@@ -481,7 +481,7 @@ def link_samples(state):
                       " ".join(r["pids"] + ([r["igsn"]] if r["igsn"] else [])), [l["mount"] for l in links.get(slug, [])],
                       r["geo"], country(r["region"], [e.get("place", "") for e in eb.get(slug, [])], lat, lon),
                       lat if isinstance(lat, (int, float)) else None, lon if isinstance(lon, (int, float)) else None,
-                      r["project"], sheet_region(r["region"])])
+                      r["project"], sheet_region(r["region"]), r["notes"]])
     # Project names already in use (samples and mounts), offered when tagging samples
     projects = {r["project"] for r in records.values() if r["project"]}
     for path in glob.glob(os.path.join(ROOT, "mounts", "*", "index.md")):

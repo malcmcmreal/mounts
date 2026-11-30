@@ -41,6 +41,7 @@ body_page: pull
     <select id="pull-projsel"><option value="">Any</option></select>
   </label>
   <label class="check small"><input type="checkbox" id="pull-found" checked> Leave out vials not found</label>
+  <label class="check small" title="One row per sample, with a column of catalogue numbers for each mineral and split"><input type="checkbox" id="pull-bysample"> Group by sample</label>
   <button type="button" class="btn small" id="pull-reset" hidden title="Clear the search and every filter">↺ Reset filters</button>
 </div>
 <div class="list-tools no-print pull-actions">
@@ -59,7 +60,7 @@ body_page: pull
 </section>
 <div class="table-scroll">
 <table class="split-list pull-table">
-  <thead><tr>
+  <thead id="pull-head"><tr>
     <th><button type="button" class="sort" data-sort="drawer">Drawer</button></th><th><button type="button" class="sort" data-sort="pos">Position</button></th>
     <th><button type="button" class="sort" data-sort="cat">Catalogue</button></th><th><button type="button" class="sort" data-sort="sample">Sample</button></th>
     <th><button type="button" class="sort" data-sort="mineral">Mineral</button></th><th><button type="button" class="sort" data-sort="split">Split</button></th>

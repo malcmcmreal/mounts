@@ -9,6 +9,9 @@
     qOut = document.getElementById('qty-out'), qFill = document.getElementById('qty-fill');
   var resetBtn = document.getElementById('pull-reset'), trimWrap = document.getElementById('pull-trim-wrap'), trimNote = document.getElementById('pull-trim-note');
   var sortKey = 'drawer', sortDir = 1, shownSlugs = [];
+  var bySample = document.getElementById('pull-bysample'), head = document.getElementById('pull-head'), vialHead = head.innerHTML;
+  try { bySample.checked = localStorage.getItem('mnts-pull-bysample') === '1'; } catch (e) {}
+  bySample.addEventListener('change', function () { try { localStorage.setItem('mnts-pull-bysample', bySample.checked ? '1' : ''); } catch (e) {} build(); });
   try { var ss = JSON.parse(localStorage.getItem('mnts-pull-sort') || 'null'); if (ss) { sortKey = ss[0]; sortDir = ss[1]; } } catch (e) {}
   function amtOn() { return +qLo.value > 0 || +qHi.value < 5 || !qUn.checked; }
   var index = {}, rows = [], trays = null, projects = [];
@@ -23,6 +26,64 @@
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function parse(cat) { var m = /^(\d+)([A-Z])(\d+)/.exec(cat || ''); return m ? { d: +m[1], r: m[2], c: +m[3] } : null; }
   function amount(q) { return q === 'missing' ? 'Not found' : q === '' || q == null ? '' : q + '/5'; }
+  // ---- grouped by sample: one row per sample, a column of catalogue numbers per mineral + split ----
+  var MORDER = ['Apatite', 'Zircon', 'Titanite'], PORDER = ['Fraction', 'Concentrate'];
+  function colKey(v) { return (v[1] || 'Unknown mineral') + '|' + (v[2] || ''); }
+  function colLabel(k) { var p = k.split('|'); return p[0] + (p[1] ? ' ' + p[1].toLowerCase() : ''); }
+  function colSort(a, b) {
+    var x = a.split('|'), y = b.split('|');
+    var mi = function (m) { var i = MORDER.indexOf(m.split(' + ')[0]); return (i < 0 ? 9 : i) + (m.indexOf(' + ') > 0 ? 0.5 : 0); };
+    var pi = function (p) { var i = PORDER.indexOf(p); return i < 0 ? (p ? 5 : 9) : i; };
+    return mi(x[0]) - mi(y[0]) || x[0].localeCompare(y[0]) || pi(x[1]) - pi(y[1]) || x[1].localeCompare(y[1]);
+  }
+  function noteText(n) { return String(n || '').split(/\n/).map(function (l) { return l.replace(/^\s*-\s*/, '').trim(); }).filter(Boolean).join('; '); }
+  function groupRows(out) {   // [{s, cells: {col: [vial, ...]}}] in the order samples first appear; plus the column keys
+    var bys = {}, order = [], cols = {};
+    out.forEach(function (o) {
+      var k = o.s[0];
+      if (!bys[k]) { bys[k] = { s: o.s, cells: {} }; order.push(k); }
+      if (o.v) { var c = colKey(o.v); cols[c] = 1; (bys[k].cells[c] = bys[k].cells[c] || []).push(o.v); }
+    });
+    var sorters = {
+      country: function (a, b) { return String(a.s[7] || '~').localeCompare(String(b.s[7] || '~')); },
+      region: function (a, b) { return String(a.s[11] || '~').localeCompare(String(b.s[11] || '~')); },
+      project: function (a, b) { return String(a.s[10] || '~').localeCompare(String(b.s[10] || '~')); }
+    };
+    var g = order.map(function (k) { return bys[k]; });
+    var byName = function (a, b) { return a.s[1].localeCompare(b.s[1], undefined, { numeric: true }); };
+    g.sort(function (a, b) { return (sorters[sortKey] ? sortDir * sorters[sortKey](a, b) : sortKey === 'sample' ? sortDir * byName(a, b) : 0) || byName(a, b); });
+    return { rows: g, cols: Object.keys(cols).sort(colSort) };
+  }
+  function markSort() {
+    document.querySelectorAll('.pull-table .sort').forEach(function (b) {
+      var on = b.dataset.sort === sortKey;
+      b.classList.toggle('on', on); b.setAttribute('aria-sort', on ? (sortDir === 1 ? 'ascending' : 'descending') : 'none');
+      b.dataset.dir = on ? (sortDir === 1 ? '▲' : '▼') : '';
+    });
+  }
+  function sortBtn(key, label) { return '<th><button type="button" class="sort" data-sort="' + key + '">' + label + '</button></th>'; }
+  function sampleTable(out) {
+    var G = groupRows(out);
+    head.innerHTML = '<tr>' + sortBtn('sample', 'Sample') + G.cols.map(function (c) { return '<th class="vcol">' + esc(colLabel(c)) + '</th>'; }).join('') +
+      sortBtn('country', 'Country') + sortBtn('region', 'Region') + '<th>Latitude</th><th>Longitude</th><th>Notes</th>' + sortBtn('project', 'Project') + '<th class="no-print"></th></tr>';
+    return G.rows.map(function (r) {
+      var s = r.s;
+      return '<tr><td><a class="mono" href="' + base + 's/' + encodeURIComponent(s[0]) + '/">' + esc(s[1]) + '</a></td>' +
+        G.cols.map(function (c) {
+          return '<td class="mono small">' + (r.cells[c] || []).map(function (v) {
+            var at = parse(v[0]);
+            return (at ? '<button type="button" class="loc-btn mono" data-show="' + esc(v[0]) + '" title="Show where this vial is in drawer ' + at.d + '">' + esc(v[0]) + '</button>' : esc(v[0] || '–')) +
+              (typeof v[3] === 'number' ? ' <span class="muted">' + v[3] + '/5</span>' : v[3] === 'missing' ? ' <span class="muted">not found</span>' : '');
+          }).join('<br>') + '</td>';
+        }).join('') +
+        '<td class="small">' + esc(s[7] || '') + '</td><td class="small">' + esc(s[11] || '') + '</td>' +
+        '<td class="small mono">' + (s[8] == null ? '' : s[8]) + '</td><td class="small mono">' + (s[9] == null ? '' : s[9]) + '</td>' +
+        '<td class="small pull-notes">' + esc(noteText(s[12])) + '</td><td class="small">' + esc(s[10] || '') + '</td>' +
+        '<td class="no-print"><button type="button" class="link-btn small" data-remove="' + esc(s[0]) + '">Remove</button>' +
+        (PullList.vials(s[0]) ? ' <button type="button" class="link-btn small" data-allvials="' + esc(s[0]) + '" title="Added with only the vials that matched a filter. List all of its vials.">Show all vials</button>' : '') + '</td></tr>';
+    }).join('') || '<tr><td colspan="9" class="muted">No vials on the list match these filters.</td></tr>';
+  }
+
   function build() {
     var m = selM.value, p = selP.value, slugs = PullList.get(), out = [], missingSamples = [], dropped = 0;
     var words = q.value.toLowerCase().split(/\s+/).filter(Boolean), c = selC.value, pj = selJ.value, amt = amtOn(), lo = +qLo.value, hi = +qHi.value;
@@ -79,11 +140,6 @@
     });
     rows = out;
     var grouped = (sortKey === 'drawer' || sortKey === 'cat') && sortDir === 1;
-    document.querySelectorAll('.pull-table .sort').forEach(function (b) {
-      var on = b.dataset.sort === sortKey;
-      b.classList.toggle('on', on); b.setAttribute('aria-sort', on ? (sortDir === 1 ? 'ascending' : 'descending') : 'none');
-      b.dataset.dir = on ? (sortDir === 1 ? '▲' : '▼') : '';
-    });
     resetBtn.hidden = !(filtering || !found.checked);
     shownSlugs = []; var seenS = {};
     out.forEach(function (o) { if (!seenS[o.s[0]]) { seenS[o.s[0]] = 1; shownSlugs.push(o.s[0]); } });
@@ -111,7 +167,9 @@
     });
     if (slugs.length && !out.length) html = '<tr><td colspan="11" class="muted">No vials on the list match these filters.</td></tr>';
     if (!slugs.length) html = '<tr><td colspan="11" class="muted">The pull list is empty. Tick samples in the <a href="' + base + 'samples/">Mineral Split Database</a> or pick them on the <a href="' + base + 'samples/map/">map</a>.</td></tr>';
-    tbody.innerHTML = html;
+    if (bySample.checked && slugs.length && out.length) tbody.innerHTML = sampleTable(out);
+    else { head.innerHTML = vialHead; tbody.innerHTML = html; }
+    markSort();
     cabinet(out);
     var vials = out.filter(function (o) { return o.v; }).length, ds = Object.keys(drawers);
     sum.innerHTML = '<div class="stat"><strong>' + (filtering ? shownSlugs.length + '<small class="muted"> / ' + slugs.length + '</small>' : slugs.length) + '</strong><span>samples' + (filtering ? ' shown' : '') + '</span></div><div class="stat"><strong>' + vials + '</strong><span>vials</span></div>' +
@@ -228,19 +286,33 @@
   });
   document.getElementById('pull-print').addEventListener('click', function () { window.print(); });
   document.getElementById('pull-xlsx').addEventListener('click', function () {
+    if (bySample.checked && rows.length) return save(groupedSheet());
     var data = [['Drawer', 'Position', 'Catalogue number', 'Sample', 'Mineral', 'Split', 'Amount (0-5)', 'Country', 'Region', 'Latitude', 'Longitude', 'Rock type · age', 'Collected by', 'Project', 'Mounts', 'Pulled']];
     rows.forEach(function (o) {
       var s = o.s, v = o.v || [];
       data.push([o.at ? o.at.d : '', o.pos, v[0] || '', s[1], v[1] || '', v[2] || '', v[3] === 'missing' ? 'Not found' : v[3] == null ? '' : v[3], s[7] || '', s[11] || '',
         s[8] == null ? '' : s[8], s[9] == null ? '' : s[9], s[6] || '', s[3] || '', s[10] || '', s[5].join(', '), '']);
     });
-    var blob = makeXlsx([{ name: 'Pull list', rows: data, widths: [8, 9, 16, 18, 12, 12, 12, 14, 10, 10, 30, 22, 16, 18, 8] }]);
+    save({ name: 'Pull list', rows: data, widths: [8, 9, 16, 18, 12, 12, 12, 14, 10, 10, 30, 22, 16, 18, 8] });
+  });
+  function groupedSheet() {
+    var G = groupRows(rows);
+    var data = [['Sample'].concat(G.cols.map(colLabel), ['Country', 'Region', 'Latitude', 'Longitude', 'Notes', 'Rock type · age', 'Collected by', 'Project', 'Mounts', 'Pulled'])];
+    G.rows.forEach(function (r) {
+      var s = r.s;
+      data.push([s[1]].concat(G.cols.map(function (c) { return (r.cells[c] || []).map(function (v) { return v[0]; }).filter(Boolean).join(', '); }),
+        [s[7] || '', s[11] || '', s[8] == null ? '' : s[8], s[9] == null ? '' : s[9], noteText(s[12]), s[6] || '', s[3] || '', s[10] || '', s[5].join(', '), '']));
+    });
+    return { name: 'Pull list by sample', rows: data, widths: [16].concat(G.cols.map(function () { return 16; }), [14, 18, 10, 10, 40, 30, 20, 14, 16, 8]) };
+  }
+  function save(sheet) {
+    var blob = makeXlsx([sheet]);
     var a = document.createElement('a'), d = new Date();
     a.href = URL.createObjectURL(blob);
-    a.download = 'pull-list-' + d.toISOString().slice(0, 10) + '.xlsx';
+    a.download = 'pull-list-' + (sheet.name === 'Pull list by sample' ? 'by-sample-' : '') + d.toISOString().slice(0, 10) + '.xlsx';
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
-  });
+  }
   PullList.onChange(build);
   fetch(me.dataset.index, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
     d.samples.forEach(function (s) { index[s[0]] = s; });

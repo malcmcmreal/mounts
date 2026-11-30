@@ -718,3 +718,5 @@ body.modal-open { overflow: hidden; }
 .preview pre { overflow-x: auto; max-width: 100%; }
 .preview, .file-group, .files li { min-width: 0; max-width: 100%; }
 .photos.history .card-head { margin-bottom: .4rem; }
+.pull-table .vcol { white-space: nowrap; }
+.pull-table .pull-notes { min-width: 14rem; max-width: 26rem; }
