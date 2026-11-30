@@ -79,6 +79,11 @@ jobs:
         run: |
           pip install --quiet pyyaml
           python3 _scripts/mount_state.py
+      - name: Region (state, province…) for samples with coordinates
+        continue-on-error: true
+        run: |
+          pip install --quiet shapely
+          python3 _scripts/regions.py
       - name: Fetch EarthBank details for linked samples
         continue-on-error: true
         run: python3 _scripts/earthbank.py details

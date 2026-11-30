@@ -14,7 +14,7 @@
   function amtOn() { return qLo && (+qLo.value > 0 || +qHi.value < 5 || !qUn.checked); }
   var more = document.getElementById('split-more'), allBox = document.getElementById('split-all');
   var addBtn = document.getElementById('split-add');
-  var all = [], hits = [], shown = 0, PAGE = 100;
+  var all = [], hits = [], shown = 0, PAGE = 100, byslug = {};
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   var SHORT = { Apatite: 'Ap', Zircon: 'Zr', Titanite: 'Ti' }, TONE = { Apatite: 'ap', Zircon: 'zr', Titanite: 'ti' };
@@ -50,6 +50,16 @@
     }
     if (g === 'drawer') return 'Drawer ' + (s._v.length ? drawerOf(s._v[0][0]) : '?');
     return '';
+  }
+  // With a Mineral, Split or Amount filter set, samples go on the pull list with only their matching vials
+  function pullVials(slugs) {
+    if (!(selM.value || selP.value || amtOn())) return undefined;
+    var out = {};
+    slugs.forEach(function (k) {
+      var s = byslug[k];
+      if (s) out[k] = s[2].filter(vialOk).map(function (v) { return v[0]; }).filter(function (c, i, a) { return c && a.indexOf(c) === i; });
+    });
+    return out;
   }
   // Does a vial match the Mineral and Split filters? (also used by the drawer grid)
   function vialOk(v) {
@@ -127,12 +137,12 @@
   }
   tbody.addEventListener('change', function (e) {
     var b = e.target.closest('input[data-slug]');
-    if (b && window.PullList) PullList.toggle(b.dataset.slug, b.checked);
+    if (b && window.PullList) PullList.toggle(b.dataset.slug, b.checked, pullVials([b.dataset.slug]));
   });
   if (allBox) allBox.addEventListener('change', function () {
     if (!window.PullList) return;
     var slugs = hits.map(function (s) { return s[0]; });
-    if (allBox.checked) PullList.add(slugs); else PullList.remove(slugs);
+    if (allBox.checked) PullList.add(slugs, pullVials(slugs)); else PullList.remove(slugs);
   });
   if (window.PullList) PullList.onChange(syncPicks);
   more.addEventListener('click', page);
@@ -158,6 +168,7 @@
 
   fetch(me.dataset.index, { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (d) {
     all = d.samples;
+    all.forEach(function (s) { byslug[s[0]] = s; });
     if (drawer) {
       all = all.filter(function (s) { return s[2].some(function (v) { return drawerOf(v[0]) === drawer; }); });
       all.forEach(function (s) { s._v = s[2].filter(function (v) { return drawerOf(v[0]) === drawer; }); });

@@ -249,6 +249,28 @@ def country(region, places, lat, lon):
     return ", ".join(out)
 
 
+# Region (state, province, territory…) from the sheet's region, e.g. "Australia-Vic" → Victoria,
+# "USA-Alaska" → Alaska. _scripts/regions.py later replaces it with the region the coordinates
+# fall in, where a sample has them.
+AU_STATES = {"vic": "Victoria", "nsw": "New South Wales", "qld": "Queensland", "wa": "Western Australia",
+             "sa": "South Australia", "tas": "Tasmania", "nt": "Northern Territory", "act": "Australian Capital Territory",
+             "nw shelf": "North West Shelf (offshore)"}
+
+
+def sheet_region(region):
+    out = []
+    for part in [p.strip() for p in (region or "").split(",") if p.strip()]:
+        head, _, tail = part.partition("-")
+        head, tail = head.strip(), tail.strip()
+        if not tail or head.lower() == "africa":      # "Africa-Kenya": the tail is the country
+            continue
+        name = AU_STATES.get(tail.lower(), tail) if head.lower() == "australia" else tail
+        name = {"Basin/Range": "Basin and Range"}.get(name, name)
+        if name not in out:
+            out.append(name)
+    return ", ".join(out)
+
+
 # Drawers wider than the usual 36 columns (checked in the drawer): numbered straight through.
 TRAY_WIDTH = {"9": 37}
 
@@ -421,7 +443,7 @@ def link_samples(state):
     with open(os.path.join(ROOT, "assets", "trays.json"), "w", encoding="utf-8") as f:
         json.dump({"rows": TRAY_ROWS, "trays": trays}, f, ensure_ascii=False, separators=(",", ":"))
     # Search list for the Mineral Split Database, drawer pages, map and pull list. Each row:
-    # [page, sample ID, vials, collected by, PIDs, mounts, rock type · age, country, lat, lon, project]
+    # [page, sample ID, vials, collected by, PIDs, mounts, rock type · age, country, lat, lon, project, region]
     # with vials as [catalogue, mineral, split, amount, position in the drawer (e.g. L14)].
     def vrow(v):
         c = cnorm(text(v.get("catalogue")))
@@ -440,7 +462,7 @@ def link_samples(state):
                       " ".join(r["pids"] + ([r["igsn"]] if r["igsn"] else [])), [l["mount"] for l in links.get(slug, [])],
                       r["geo"], country(r["region"], [e.get("place", "") for e in eb.get(slug, [])], lat, lon),
                       lat if isinstance(lat, (int, float)) else None, lon if isinstance(lon, (int, float)) else None,
-                      r["project"]])
+                      r["project"], sheet_region(r["region"])])
     # Project names already in use (samples and mounts), offered when tagging samples
     projects = {r["project"] for r in records.values() if r["project"]}
     for path in glob.glob(os.path.join(ROOT, "mounts", "*", "index.md")):

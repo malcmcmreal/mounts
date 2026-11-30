@@ -37,7 +37,9 @@
         if (k && k[2] === v[2]) { if (k[1].split(' + ').indexOf(v[1]) === -1) k[1] += ' + ' + v[1]; return; }
         var c = v.slice(); merged.push(c); if (v[0]) byCat[v[0]] = c;
       });
+      var only = PullList.vials(slug);
       merged.forEach(function (v) {
+        if (only && only.indexOf(v[0]) === -1) return;   // added with only some vials (filtered when added)
         var ms = v[1].split(' + ');
         if (m && !(m === 'Other' ? !/^(Apatite|Zircon|Titanite)$/.test(ms[0]) : ms.indexOf(m) !== -1)) return;
         if (p && v[2] !== p) return;
@@ -67,9 +69,10 @@
       split: function (a, b) { return txt(a.v && a.v[2], b.v && b.v[2]); },
       amount: function (a, b) { var x = a.v && typeof a.v[3] === 'number' ? a.v[3] : -1, y = b.v && typeof b.v[3] === 'number' ? b.v[3] : -1; return x - y; },
       country: function (a, b) { return txt(a.s[7], b.s[7]); },
+      region: function (a, b) { return txt(a.s[11], b.s[11]); },
       project: function (a, b) { return txt(a.s[10], b.s[10]); }
     }[sortKey] || walk;
-    var blankLast = { country: function (o) { return empty(o.s[7]); }, project: function (o) { return empty(o.s[10]); }, amount: function (o) { return !o.v || typeof o.v[3] !== 'number'; } }[sortKey];
+    var blankLast = { country: function (o) { return empty(o.s[7]); }, region: function (o) { return empty(o.s[11]); }, project: function (o) { return empty(o.s[10]); }, amount: function (o) { return !o.v || typeof o.v[3] !== 'number'; } }[sortKey];
     out.sort(function (a, b) {
       if (blankLast) { var ea = blankLast(a) ? 1 : 0, eb = blankLast(b) ? 1 : 0; if (ea !== eb) return ea - eb; }
       return sortDir * by(a, b) || walk(a, b);
@@ -86,11 +89,11 @@
     out.forEach(function (o) { if (!seenS[o.s[0]]) { seenS[o.s[0]] = 1; shownSlugs.push(o.s[0]); } });
     trimWrap.hidden = !(filtering && dropped);
     trimNote.textContent = dropped ? dropped + ' sample' + (dropped === 1 ? ' has' : 's have') + ' no vials matching the filters' : '';
-    var html = '', prevD = null, drawers = {};
+    var html = '', prevD = null, drawers = {}, seenAll = {};
     out.forEach(function (o) {
       var d = o.at ? o.at.d : null;
       if (grouped && d !== prevD) {
-        html += '<tr class="group-row"><th colspan="10">' + (d != null ? '<button type="button" class="link-btn" data-drawer="' + d + '">Drawer ' + d + '</button>' : 'No vial position') + '</th></tr>';
+        html += '<tr class="group-row"><th colspan="11">' + (d != null ? '<button type="button" class="link-btn" data-drawer="' + d + '">Drawer ' + d + '</button>' : 'No vial position') + '</th></tr>';
         prevD = d;
       }
       if (d != null && o.v) drawers[d] = (drawers[d] || 0) + 1;
@@ -101,11 +104,13 @@
         '<td>' + (go ? '<button type="button" class="loc-btn mono"' + go + ' title="Show where this vial is in drawer ' + d + '">' + esc(v[0]) + '</button>' : esc(v ? v[0] : '')) + '</td>' +
         '<td><a class="mono" href="' + base + 's/' + encodeURIComponent(s[0]) + '/">' + esc(s[1]) + '</a></td>' +
         '<td>' + (v ? mchip(v) : '<span class="muted small">No vials match the filters</span>') + '</td><td>' + esc(v ? v[2] : '') + '</td>' +
-        '<td class="small">' + (v ? esc(amount(v[3])) : '') + '</td><td class="small">' + esc(s[7]) + '</td><td class="small">' + esc(s[10] || '') + '</td>' +
-        '<td class="no-print"><button type="button" class="link-btn small" data-remove="' + esc(s[0]) + '" title="Take ' + esc(s[1]) + ' off the pull list">Remove</button></td></tr>';
+        '<td class="small">' + (v ? esc(amount(v[3])) : '') + '</td><td class="small">' + esc(s[7]) + '</td><td class="small">' + esc(s[11] || '') + '</td><td class="small">' + esc(s[10] || '') + '</td>' +
+        '<td class="no-print"><button type="button" class="link-btn small" data-remove="' + esc(s[0]) + '" title="Take ' + esc(s[1]) + ' off the pull list">Remove</button>' +
+        (PullList.vials(s[0]) && !seenAll[s[0]] ? ' <button type="button" class="link-btn small" data-allvials="' + esc(s[0]) + '" title="Added with only the vials that matched a filter. List all of its vials.">Show all vials</button>' : '') + '</td></tr>';
+      seenAll[s[0]] = 1;
     });
-    if (slugs.length && !out.length) html = '<tr><td colspan="10" class="muted">No vials on the list match these filters.</td></tr>';
-    if (!slugs.length) html = '<tr><td colspan="10" class="muted">The pull list is empty. Tick samples in the <a href="' + base + 'samples/">Mineral Split Database</a> or pick them on the <a href="' + base + 'samples/map/">map</a>.</td></tr>';
+    if (slugs.length && !out.length) html = '<tr><td colspan="11" class="muted">No vials on the list match these filters.</td></tr>';
+    if (!slugs.length) html = '<tr><td colspan="11" class="muted">The pull list is empty. Tick samples in the <a href="' + base + 'samples/">Mineral Split Database</a> or pick them on the <a href="' + base + 'samples/map/">map</a>.</td></tr>';
     tbody.innerHTML = html;
     cabinet(out);
     var vials = out.filter(function (o) { return o.v; }).length, ds = Object.keys(drawers);
@@ -116,6 +121,7 @@
   }
   tbody.addEventListener('click', function (e) {
     var b = e.target.closest('[data-remove]'); if (b) { PullList.remove(b.dataset.remove); return; }
+    var av = e.target.closest('[data-allvials]'); if (av) { PullList.allVials(av.dataset.allvials); return; }
     var sh = e.target.closest('[data-show]'); if (sh) { show(+/^(\d+)/.exec(sh.dataset.show)[1], sh.dataset.show); return; }
     var dr = e.target.closest('[data-drawer]'); if (dr) show(+dr.dataset.drawer);
   });
@@ -222,10 +228,10 @@
   });
   document.getElementById('pull-print').addEventListener('click', function () { window.print(); });
   document.getElementById('pull-xlsx').addEventListener('click', function () {
-    var data = [['Drawer', 'Position', 'Catalogue number', 'Sample', 'Mineral', 'Split', 'Amount (0-5)', 'Country', 'Latitude', 'Longitude', 'Rock type · age', 'Collected by', 'Project', 'Mounts', 'Pulled']];
+    var data = [['Drawer', 'Position', 'Catalogue number', 'Sample', 'Mineral', 'Split', 'Amount (0-5)', 'Country', 'Region', 'Latitude', 'Longitude', 'Rock type · age', 'Collected by', 'Project', 'Mounts', 'Pulled']];
     rows.forEach(function (o) {
       var s = o.s, v = o.v || [];
-      data.push([o.at ? o.at.d : '', o.pos, v[0] || '', s[1], v[1] || '', v[2] || '', v[3] === 'missing' ? 'Not found' : v[3] == null ? '' : v[3], s[7] || '',
+      data.push([o.at ? o.at.d : '', o.pos, v[0] || '', s[1], v[1] || '', v[2] || '', v[3] === 'missing' ? 'Not found' : v[3] == null ? '' : v[3], s[7] || '', s[11] || '',
         s[8] == null ? '' : s[8], s[9] == null ? '' : s[9], s[6] || '', s[3] || '', s[10] || '', s[5].join(', '), '']);
     });
     var blob = makeXlsx([{ name: 'Pull list', rows: data, widths: [8, 9, 16, 18, 12, 12, 12, 14, 10, 10, 30, 22, 16, 18, 8] }]);
