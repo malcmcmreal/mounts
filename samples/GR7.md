@@ -9,6 +9,7 @@ notes: ""
 region: "Australia-Vic"
 lat: null
 lon: null
+earthbank: "none"
 vials:
   - {"catalogue": "22L18", "mineral": "Apatite", "prep": "Fraction", "qty": 1}
 ---

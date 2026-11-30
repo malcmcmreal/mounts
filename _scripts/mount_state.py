@@ -333,7 +333,10 @@ def link_samples(state):
                          "pids": [text(p) for p in (d.get("associated_pids") or []) if text(p)], "igsn": text(d.get("igsn")),
                          "geo": " · ".join(x for x in (text(d.get("rock_type")), text(d.get("strat_age"))) if x),
                          "region": text(d.get("region")), "lat": d.get("lat"), "lon": d.get("lon"),
-                         "project": text(d.get("project"))}
+                         "project": text(d.get("project")),
+                         # checked by hand: earthbank: "none" = not linked; earthbank_location: false = linked,
+                         # but EarthBank's coordinates are wrong and not used
+                         "eb_none": text(d.get("earthbank")).lower() == "none", "eb_noloc": d.get("earthbank_location") is False}
         by_id.setdefault(sid.lower(), slug)
         for v in vials:
             if text(v.get("catalogue")):
@@ -374,7 +377,7 @@ def link_samples(state):
             if not slug:
                 hits = by_tok.get(tokens(base), [])
                 slug, how = (hits[0], "loose") if len(hits) == 1 else (None, "")
-            if not slug:
+            if not slug or records[slug]["eb_none"]:
                 continue
             place = places[row[3]] if len(row) > 3 and isinstance(row[3], int) and 0 <= row[3] < len(places) else ""
             if re.fullmatch(r"\d+", records[slug]["id"]):
@@ -389,6 +392,8 @@ def link_samples(state):
                 if not (mine_c & eb_c) and not same_spot:
                     continue    # unless the sample record's own coordinates match EarthBank's
             lat, lon = (row[4], row[5]) if len(row) > 5 else (None, None)
+            if records[slug]["eb_noloc"]:
+                lat = lon = None
             rec = {k: v for k, v in {"id": row[0], "name": short, "place": place, "lat": lat, "lon": lon}.items() if v not in (None, "")}
             found.setdefault(slug, []).append((row[2] in archive, how == "exact", rec))
         for slug, cands in found.items():

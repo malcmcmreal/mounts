@@ -142,6 +142,9 @@
       'region: ' + q(rec.region), 'lat: ' + q(rec.lat), 'lon: ' + q(rec.lon),
       'rock_type: ' + q(rec.rock_type), 'strat_age: ' + q(rec.strat_age), 'unit: ' + q(rec.unit), 'sample_type: ' + q(rec.sample_type),
       'cuttings_core: ' + q(rec.cuttings_core), 'depth_m: ' + q(rec.depth_m), 'depth_max_m: ' + q(rec.depth_max_m), 'elevation_m: ' + q(rec.elevation_m)];
+    // set by hand after checking: not EarthBank's sample ("none"), or EarthBank's location is wrong (false)
+    if (rec.earthbank != null && rec.earthbank !== '') lines.push('earthbank: ' + q(rec.earthbank));
+    if (rec.earthbank_location === false) lines.push('earthbank_location: false');
     if (rec.vials.length) { lines.push('vials:'); rec.vials.forEach(function (v) {
       lines.push('  - {' + Object.keys(v).map(function (k) { return q(k) + ': ' + q(v[k]); }).join(', ') + '}');
     }); }
@@ -169,7 +172,8 @@
       collected_by: f.collected_by.value.trim(), project: f.project.value.trim(), notes: f.notes.value.replace(/\r\n/g, '\n').trim(), vials: vials,
       region: f.region.value.trim(), rock_type: f.rock_type.value.trim(), strat_age: f.strat_age.value.trim(), unit: f.unit.value.trim(),
       sample_type: f.sample_type.value.trim(), cuttings_core: f.cuttings_core.value.trim(),
-      depth_m: num(f.depth_m.value, 20000), depth_max_m: num(f.depth_max_m.value, 20000), elevation_m: num(f.elevation_m.value, 9000), lat: num(f.lat.value, 90), lon: num(f.lon.value, 180) };
+      depth_m: num(f.depth_m.value, 20000), depth_max_m: num(f.depth_max_m.value, 20000), elevation_m: num(f.elevation_m.value, 9000), lat: num(f.lat.value, 90), lon: num(f.lon.value, 180),
+      earthbank: current ? current.earthbank : null, earthbank_location: current ? current.earthbank_location : null };
     if (rec.lat === undefined || rec.lon === undefined) { err.textContent = 'Latitude and longitude must be numbers in decimal degrees.'; return; }
     if (rec.depth_m === undefined || rec.depth_max_m === undefined || rec.elevation_m === undefined) { err.textContent = 'Depth and elevation must be numbers in metres.'; return; }
     if ((rec.lat === null) !== (rec.lon === null)) { err.textContent = 'Enter both latitude and longitude, or neither.'; return; }

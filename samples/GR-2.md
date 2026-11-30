@@ -9,6 +9,7 @@ notes: ""
 region: "Australia-Tas"
 lat: null
 lon: null
+earthbank: "none"
 vials:
   - {"catalogue": "29J35", "mineral": "Apatite", "prep": "Fraction", "qty": 4}
   - {"catalogue": "29J36", "mineral": "Apatite", "prep": "Concentrate", "qty": 3}
