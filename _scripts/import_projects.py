@@ -3,8 +3,11 @@ column "Project").
 
     python3 _scripts/import_projects.py Detailed_info_Ap_Combined.xlsx [--dry-run]
 
-Rows are matched to sample pages by their apatite vial catalogue numbers (Ap Conc / Ap Frac Vial
-ID, then the Catalog Numbers list), and by sample name when no vial matches. Only the "project"
+Rows are matched to sample pages by sample name first. When no page has that name, the row's
+apatite vial catalogue numbers (Ap Conc / Ap Frac Vial ID, then the Catalog Numbers list) are used,
+but only if the page they lead to has a matching name too (one contains the other, e.g. 90-10K and
+90-10K-1, or 70-1038 and 7022-1038_70-1038). A vial that leads to a differently named sample
+(8524-24's 13H17 is 97POS-53's vial on the site) is reported and not tagged. Only the "project"
 line of each page's front matter changes. Rows with no project are left alone.
 """
 import glob, json, os, re, sys
@@ -63,7 +66,7 @@ def main():
     wb = openpyxl.load_workbook(sys.argv[1], read_only=True, data_only=True)
     rows = list(wb["Merged"].iter_rows(values_only=True))
     head = list(rows[0])
-    want, unmatched, how = {}, [], {"vial": 0, "name": 0}
+    want, unmatched, conflicts, how = {}, [], [], {"vial": 0, "name": 0}
     for r in rows[1:]:
         d = dict(zip(head, r))
         project = str(d.get("Project") or "").strip()
@@ -71,17 +74,22 @@ def main():
             continue
         sid = str(d.get("Sample ID") or "").strip()
         cats = [c for c in (cnorm(d.get("Ap Conc Vial ID")), cnorm(d.get("Ap Frac Vial ID"))) if c] or catalogue_list(d.get("Catalog Numbers?"))
-        hit = set()
-        for c in cats:
-            hit |= by_vial.get(c, set())
-        if len(hit) > 1:   # a vial shared by two spellings of the name: keep the one whose name matches
-            hit = {s for s in hit if skey(pages[s][2]) == skey(sid)} or hit
-        if hit:
-            how["vial"] += 1
+        hit, k = set(), skey(sid)
+        exact = {x for x in by_key.get(k, set()) if pages[x][2].strip().lower() == sid.lower()}
+        if exact or by_key.get(k):
+            hit = exact or by_key.get(k)
+            how["name"] += 1
         else:
-            hit = by_key.get(skey(sid), set())
-            if hit:
-                how["name"] += 1
+            vial_hits = set()
+            for c in cats:
+                vial_hits |= by_vial.get(c, set())
+            agree = {x for x in vial_hits if k and (k in skey(pages[x][2]) or skey(pages[x][2]) in k)}
+            if agree:
+                hit = agree
+                how["vial"] += 1
+            elif vial_hits:
+                conflicts.append((sid, ", ".join(cats), ", ".join(sorted(pages[x][2] for x in vial_hits))))
+                continue
         if not hit:
             unmatched.append((sid, ", ".join(cats)))
             continue
@@ -96,7 +104,11 @@ def main():
         if not dry:
             with open(path, "w", encoding="utf-8") as f:
                 f.write(set_project(text, project))
-    print(f"{len(want)} sample pages tagged ({how['vial']} rows matched by vial, {how['name']} by name), {changed} changed")
+    print(f"{len(want)} sample pages tagged ({how['name']} rows matched by name, {how['vial']} by vial), {changed} changed")
+    if conflicts:
+        print(f"{len(conflicts)} rows whose vials belong to a differently named sample on the site (not tagged):")
+        for sid, cats, other in conflicts:
+            print(f"  {sid}  {cats}  ->  {other}")
     if unmatched:
         print(f"{len(unmatched)} rows not found on the site:")
         for sid, cats in unmatched:
