@@ -1,4 +1,5 @@
-// Sample map: every sample with coordinates, coloured by its first mineral. Click a sample to
+// Sample map: every sample with coordinates. Colour: with a Mineral filter, that mineral; otherwise
+// apatite if the sample has any (among vials passing the Amount filter), else zircon, titanite, other. Click a sample to
 // select it (or use its popup); "Select an area" then drag selects everything inside the box.
 // Selected samples are listed under the map and can be added to the pull list in one go.
 (function () {
@@ -12,6 +13,17 @@
   var all = [], shown = [], chosen = {}, marks = {}, allBy = {};
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function tone(m) { m = (m || '').split(' + ')[0]; return m === 'Apatite' ? 'ap' : m === 'Zircon' ? 'zr' : m === 'Titanite' ? 'ti' : 'o'; }
+  // Dot colour: the filtered mineral, or the sample's "best" mineral in the order apatite, zircon, titanite, other
+  var RANK = ['ap', 'zr', 'ti', 'o'];
+  function dotTone(s) {
+    if (selM.value) return selM.value === 'Other' ? 'o' : tone(selM.value);
+    var vf = vialFilter(), best = 3;
+    s[2].forEach(function (v) {
+      if (vf && !vf(v)) return;
+      v[1].split(' + ').forEach(function (m) { best = Math.min(best, RANK.indexOf(tone(m))); });
+    });
+    return RANK[best];
+  }
   function vtxt(s) { return s[2].map(function (v) { return v[0] + ' ' + v[1] + (v[2] ? ' ' + v[2].toLowerCase() : ''); }).join(', '); }
 
   var map = L.map(box, { preferCanvas: true, worldCopyJump: true }).setView([-25, 134], 4);
@@ -25,7 +37,7 @@
 
   function style(s) {
     var on = !!chosen[s[0]], pulled = window.PullList && PullList.has(s[0]);
-    return { radius: on ? 7 : 5, weight: on ? 2.5 : 1, color: on ? '#fff' : pulled ? '#ff9f43' : '#111', fillOpacity: .95, fillColor: COLOUR[tone((s[2][0] || [])[1])] };
+    return { radius: on ? 7 : 5, weight: on ? 2.5 : 1, color: on ? '#fff' : pulled ? '#ff9f43' : '#111', fillOpacity: .95, fillColor: COLOUR[dotTone(s)] };
   }
   function restyle(s) { if (marks[s[0]]) marks[s[0]].setStyle(style(s)); }
   function popup(s) {
@@ -66,7 +78,15 @@
     });
     return out;
   }
+  function legend() {
+    var el = document.getElementById('map-legend'); if (!el) return;
+    var sw = function (k, t) { return '<span class="map-key"><span class="map-dot" style="background:' + COLOUR[k] + '"></span>' + t + '</span>'; };
+    el.innerHTML = selM.value
+      ? sw(selM.value === 'Other' ? 'o' : tone(selM.value), 'Samples with ' + (selM.value === 'Other' ? 'other minerals' : selM.value.toLowerCase()))
+      : sw('ap', 'Has apatite') + sw('zr', 'Zircon, no apatite') + sw('ti', 'Titanite only') + sw('o', 'Other minerals only');
+  }
   function draw() {
+    legend();
     var words = q.value.toLowerCase().split(/\s+/).filter(Boolean), m = selM.value, pj = selJ.value;
     var lo = +qLo.value, hi = +qHi.value, un = qUn.checked, amt = lo > 0 || hi < 5 || !un, vf = vialFilter();
     shown = all.filter(function (s) {

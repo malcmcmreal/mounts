@@ -720,3 +720,6 @@ body.modal-open { overflow: hidden; }
 .photos.history .card-head { margin-bottom: .4rem; }
 .pull-table .vcol { white-space: nowrap; }
 .pull-table .pull-notes { min-width: 14rem; max-width: 26rem; }
+.map-legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin: .45rem 0 .1rem; color: var(--muted); }
+.map-key { display: inline-flex; align-items: center; gap: .35rem; }
+.map-dot { width: .7rem; height: .7rem; border-radius: 50%; border: 1px solid #111; flex: none; }
